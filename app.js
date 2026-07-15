@@ -24,7 +24,7 @@ const DEFAULT_SETTINGS = {
   // Client ID is a public identifier for PKCE/public OAuth clients — safe to
   // ship as a default. The Client Secret is intentionally NEVER stored here;
   // see README.md / automation/ for the local-script path that needs it.
-  clientId: 'Sq1EZD3cui1aaigFIslauS4KSkaSL9fJMAUU8WWf9lgrfdwE',
+  clientId: 'pnX16Pp7AfB6UpR7gdJZPmaQObwYLVAyQMCAz9syMwptLI8a',
   // Defaults to wherever this page is actually being served from (works
   // unmodified on localhost, GitHub Pages, or any other static host) — must
   // match a callback URL registered on the APS app. Every visitor logs in
