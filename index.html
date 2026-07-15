@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NAGA Supervision — ACC KPI Dashboard</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="topbar">
+  <h1>NAGA Supervision <span>ACC KPI Dashboard</span></h1>
+  <div class="topbar-actions">
+    <span id="status-pill">Not connected</span>
+    <button id="btn-login" class="primary">1. Log in to ACC</button>
+    <button id="btn-choose-projects" disabled title="Log in first">2. Choose Projects</button>
+    <button id="btn-refresh" disabled title="Log in and choose projects first">3. Fetch from ACC</button>
+    <button id="btn-settings">Settings</button>
+    <button id="btn-logout" style="display:none">Log out</button>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button data-tab="overview" class="active">Overview</button>
+  <button data-tab="submittals">Submittals</button>
+  <button data-tab="rfis">RFIs</button>
+  <button data-tab="reconciliation">Reconciliation</button>
+  <button data-tab="debug">Debug / Field Mapping</button>
+  <button data-tab="suggestions">Suggestions</button>
+</nav>
+
+<main>
+
+  <div class="panel active" id="panel-overview">
+    <div id="overview-empty" class="empty-state">
+      Use the three buttons in the top-right, in order: <b>1. Log in to ACC</b> with your own Autodesk account,
+      <b>2. Choose Projects</b> to pick from every project you're a member of, then <b>3. Fetch from ACC</b> to see live KPIs here.
+    </div>
+    <div id="overview-content" style="display:none"></div>
+  </div>
+
+  <div class="panel" id="panel-submittals">
+    <div id="submittals-content"></div>
+  </div>
+
+  <div class="panel" id="panel-rfis">
+    <div id="rfis-content"></div>
+  </div>
+
+  <div class="panel" id="panel-reconciliation">
+    <div id="reconciliation-content"></div>
+  </div>
+
+  <div class="panel" id="panel-debug">
+    <div class="card">
+      <h2>Field mapping</h2>
+      <div class="callout">
+        Autodesk's Submittals/RFIs API field names can vary slightly by account/template.
+        These mappings tell the dashboard which JSON field on each raw item holds the status,
+        due date, reviewer, and identifier. Defaults are best-effort guesses — after your first
+        fetch, check the raw sample below and adjust any field that reads "—" or looks wrong.
+        Paths support <code>a.b</code> (nested), <code>a[].b</code> (flatten array field b under array a),
+        and <code>a[]</code> (array of primitives, e.g. reviewer id strings).
+      </div>
+      <div id="mapping-editor"></div>
+    </div>
+    <div class="card">
+      <h2>Raw sample — Submittals</h2>
+      <pre class="raw-json" id="raw-submittal">No data fetched yet.</pre>
+    </div>
+    <div class="card">
+      <h2>Raw sample — RFIs</h2>
+      <pre class="raw-json" id="raw-rfi">No data fetched yet.</pre>
+    </div>
+    <div class="card">
+      <h2>Distinct status values seen</h2>
+      <div id="status-values-seen"></div>
+    </div>
+  </div>
+
+  <div class="panel" id="panel-suggestions">
+    <div class="card">
+      <h2>Open issues carried over from the Excel/PDF workflow</h2>
+      <ul class="suggestion-list" id="carried-issues"></ul>
+    </div>
+    <div class="card">
+      <h2>Suggestions to improve the system</h2>
+      <ul class="suggestion-list" id="improvement-suggestions"></ul>
+    </div>
+  </div>
+
+</main>
+
+<!-- Project picker modal -->
+<div class="modal-backdrop" id="project-picker-backdrop">
+  <div class="modal">
+    <header>
+      <h2>Choose your ACC projects</h2>
+      <button id="btn-close-project-picker">Close</button>
+    </header>
+    <div class="callout" id="project-picker-hint">
+      Every ACC project you're a member of is listed below. Check the ones you want tracked, then click Save.
+    </div>
+    <input type="text" class="picker-search" id="project-picker-search" placeholder="Filter by project name…" />
+    <div id="project-picker-body">
+      <div class="empty-state">Loading your projects…</div>
+    </div>
+    <div class="modal-actions">
+      <button id="btn-rescan-projects">Rescan</button>
+      <button id="btn-save-project-picker" class="primary">Save &amp; fetch</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings modal -->
+<div class="modal-backdrop" id="settings-backdrop">
+  <div class="modal">
+    <header>
+      <h2>Settings</h2>
+      <button id="btn-close-settings">Close</button>
+    </header>
+
+    <div class="section">
+      <h3>APS connection</h3>
+      <div class="row">
+        <div class="field">
+          <label>Client ID</label>
+          <input type="text" id="cfg-client-id" placeholder="Your APS app Client ID" />
+        </div>
+        <div class="field">
+          <label>Redirect URI</label>
+          <input type="text" id="cfg-redirect-uri" placeholder="https://.../index.html" />
+          <div class="hint">Must exactly match a callback URL registered on your APS app. Defaults to this page's URL.</div>
+        </div>
+      </div>
+      <div class="field">
+        <label>Scopes</label>
+        <input type="text" id="cfg-scopes" value="data:read account:read" />
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Automated fetching</h3>
+      <div class="row">
+        <div class="field">
+          <label>Data source</label>
+          <select id="cfg-data-source">
+            <option value="live">Live ACC login (recommended — works for anyone, no install)</option>
+            <option value="snapshot">Advanced: local Python automation</option>
+          </select>
+          <div class="hint">"Live" is what the 1/2/3 buttons in the top bar use — everything happens in the browser after you log in with your own Autodesk account. "Advanced" is only for whoever set up the automation/ Python scripts locally (see README.md) — it reads a snapshot that script writes and needs no login here at all.</div>
+        </div>
+        <div class="field">
+          <label>Snapshot folder (relative to this page, advanced mode only)</label>
+          <input type="text" id="cfg-snapshot-path" placeholder="data" />
+        </div>
+      </div>
+      <div class="field">
+        <label>Auto-refresh every (minutes, 0 = off)</label>
+        <input type="number" id="cfg-auto-refresh" min="0" step="1" style="max-width:120px" />
+        <div class="hint">While this tab is open, data re-fetches automatically on this interval — no manual "Refresh" click needed.</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Projects</h3>
+      <div class="field">
+        <button id="btn-discover-projects">Discover ACC hubs &amp; projects</button>
+        <span class="hint" id="discover-hint">Requires being connected first.</span>
+      </div>
+      <div id="project-picker"></div>
+    </div>
+
+    <div class="section">
+      <h3>Team roster</h3>
+      <div class="row">
+        <div class="field">
+          <label>Core team (one name per line)</label>
+          <textarea id="cfg-core-team"></textarea>
+        </div>
+        <div class="field">
+          <label>Other reviewers (one name per line)</label>
+          <textarea id="cfg-other-reviewers"></textarea>
+        </div>
+      </div>
+      <div class="hint">Names are matched (case-insensitive, partial match ok) against ACC project member names to attribute submittals/RFIs to people.</div>
+    </div>
+
+    <div class="section">
+      <h3>Category rules (document number prefix → category)</h3>
+      <div id="category-editor"></div>
+      <button id="btn-add-category">+ Add rule</button>
+    </div>
+
+    <div class="section">
+      <h3>What counts as "reviewed / closed"</h3>
+      <div class="field">
+        <label>Status values treated as complete/closed (one per line, case-insensitive)</label>
+        <textarea id="cfg-closed-statuses"></textarea>
+        <div class="hint">Check the Debug tab's "distinct status values seen" list after your first fetch and add any that should count as closed. This is the exact spot the old workbook's "Overdue = 0" bug lived — keep this list explicit and visible.</div>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button id="btn-save-settings" class="primary">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

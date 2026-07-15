@@ -1,0 +1,6 @@
+# Secrets and locally-generated content — never publish these.
+automation/.env
+automation/projects.json
+data/
+__pycache__/
+*.pyc
